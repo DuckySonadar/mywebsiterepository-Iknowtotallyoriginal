@@ -198,8 +198,12 @@
   .picker { display:grid; grid-template-columns:repeat(auto-fill,minmax(96px,1fr));
             gap:8px; }
   .picker button { background:var(--btn); border:1px solid var(--line);
-                   border-radius:10px; color:var(--ink); padding:12px 6px;
-                   font-size:12.5px; cursor:pointer; font-family:inherit; }
+                   border-radius:10px; color:var(--ink); padding:10px 6px 8px;
+                   font-size:12.5px; cursor:pointer; font-family:inherit;
+                   display:flex; flex-direction:column; align-items:center; gap:6px; }
+  .picker .pi { width:30px; height:30px; display:block; color:var(--dim); }
+  .picker button:hover .pi { color:var(--ink); }
+  .node .pi { width:15px; height:15px; flex:0 0 auto; margin-right:6px; color:var(--dim); }
   @media (min-width:761px) {
     #panel { top:0; left:auto; width:340px; height:auto !important;
              border-top:0; border-left:1px solid var(--line); }
@@ -224,6 +228,7 @@
   <span id="brand">MetaMeld<sup class="tm">™</sup></span>
   <div class="seg" id="modeSeg">
     <button data-mode="orbit" class="on">Orbit</button>
+    <button data-mode="pan">Pan</button>
     <button data-mode="grab">Move</button>
   </div>
   <button class="btn" id="undoBtn" title="Undo">↶</button>
@@ -302,6 +307,14 @@
       <button class="btn" id="addBtn">＋ Add shape</button>
       <button class="btn" id="dupBtn">Duplicate</button>
       <button class="btn" id="delBtn">Delete</button>
+    </div>
+    <div class="bar" style="margin-top:6px;align-items:center">
+      <span style="color:var(--dim);font-size:12px">Symmetry</span>
+      <div class="seg" id="symSeg" style="flex:1" title="Copies, pastes and duplicates also land mirrored across this axis">
+        <button data-sym="" class="on">Off</button>
+        <button data-sym="x">Mirror X</button>
+        <button data-sym="y">Mirror Y</button>
+      </div>
     </div>
     <div id="inspector"></div>
     <h3>Model</h3>
@@ -1845,10 +1858,13 @@ function scheduleProxy() {
   clearTimeout(proxyTimer);
   proxyTimer = setTimeout(() => {
     if (interacting || !meshStale) return;
-    if (!rayFits || (sampler() && slotAt.size >= 8)) {
+    // Any scene, not just big ones: with the grid fill on the GPU the mesh
+    // costs a few milliseconds, and having it ready before the first orbit
+    // is what keeps that orbit smooth.
+    if (!rayFits || sampler()) {
       buildMesh(); needDraw(); scheduleInfo();
     }
-  }, 140);
+  }, 60);
 }
 
 function draw() {
@@ -1856,6 +1872,9 @@ function draw() {
   // What can be drawn this frame, which is not always what the model would
   // prefer. A stale mesh is a fine stand-in while the camera moves — it is
   // only a stand-in — but never while the model itself is changing.
+  // An orbit that starts before the idle build has run builds the mesh now,
+  // once, instead of raymarching every frame of the drag.
+  if (rayFits && interacting && camMoving && meshStale && sampler()) buildMesh();
   const proxy = rayFits && interacting && camMoving && meshCount && !meshStale;
   const meshed = !rayFits || proxy;
   // Past the marcher's budget the mesh is the only picture there is, so it
@@ -1972,7 +1991,9 @@ function moveSelected(dx, dy, dz) {
 // A tap is a press that went nowhere. Tracked rather than assumed, because
 // the same finger that selects also orbits, and telling them apart after the
 // fact is the only way to have both on one gesture.
-let tapFrom = null, tapMoved = 0, tapAt = 0, grabbed = false;
+let tapFrom = null, tapMoved = 0, tapAt = 0, grabbed = false, panDrag = false;
+// right or middle button, or Shift, pans on a mouse; the Pan mode does it for one finger
+canvas.addEventListener('contextmenu', e => e.preventDefault());
 
 canvas.addEventListener('pointerdown', e => {
   canvas.setPointerCapture(e.pointerId);
@@ -1981,8 +2002,9 @@ canvas.addEventListener('pointerdown', e => {
     last1 = [e.clientX, e.clientY];
     tapFrom = [e.clientX, e.clientY]; tapMoved = 0; tapAt = Date.now();
     grabbed = false;
+    panDrag = e.button === 1 || e.button === 2 || e.shiftKey;
     // a widget handle takes the drag ahead of the camera and ahead of Move
-    const a = gizPick(e.clientX, e.clientY);
+    const a = panDrag ? -1 : gizPick(e.clientX, e.clientY);
     if (a >= 0 && gizStart(a, e.clientX, e.clientY)) gizHot = a;
   } else {
     last1 = null; lastPinch = 0; lastMid = null;
@@ -2013,7 +2035,12 @@ canvas.addEventListener('pointermove', e => {
   if (P.length === 1 && last1) {
     const dx = e.clientX - last1[0], dy = e.clientY - last1[1];
     last1 = [e.clientX, e.clientY];
-    if (mode === 'grab') {
+    if (panDrag || mode === 'pan') {
+      const { r, u, s } = screenAxes();
+      cam.tgt[0] -= (r[0] * dx - u[0] * dy) * s;
+      cam.tgt[1] -= (r[1] * dx - u[1] * dy) * s;
+      cam.tgt[2] -= (r[2] * dx - u[2] * dy) * s;
+    } else if (mode === 'grab') {
       const { r, u, s } = screenAxes();
       camera = false;
       // one undo step per drag, and none at all for a drag that never was —
@@ -2058,7 +2085,7 @@ function endPtr(e) {
   // picks. The thresholds are a finger's worth of wobble and rather less than
   // a long press, so an orbit that happens to end where it started is not
   // mistaken for one.
-  if (!wasGiz && !P.length && tapFrom && tapMoved < 8 && Date.now() - tapAt < 700)
+  if (!wasGiz && !panDrag && mode !== 'pan' && !P.length && tapFrom && tapMoved < 8 && Date.now() - tapAt < 700)
     (snapOn ? snapTap : tapPick)(e.clientX, e.clientY);
   tapFrom = null;
   markInteracting(true);
@@ -2389,7 +2416,9 @@ function setStatus(s) { statusEl.textContent = s; }
 function setHint() {
   hintEl.textContent = mode === 'grab'
     ? 'Move: one finger slides the selected shape, two fingers raise it'
-    : 'One finger orbits · two fingers pinch and pan';
+    : mode === 'pan'
+    ? 'Pan: one finger slides the view · two fingers pinch'
+    : 'One finger orbits · two fingers pinch and pan · right-drag or Shift-drag pans';
 }
 
 $('modeSeg').onclick = e => {
@@ -2730,7 +2759,7 @@ function renderList() {
           : 'none'}</span>`;
     el.innerHTML =
       `<button class="ic" data-act="on">${n.on ? '●' : '○'}</button>` +
-      `<span class="nm">${PRIMS[n.t].name}</span>` +
+      primIcon(n.t) + `<span class="nm">${PRIMS[n.t].name}</span>` +
       badge +
       `<span class="op ${opCls}">${OPS.find(o => o[0] === n.op)[1]}</span>` +
       `<button class="ic" data-act="up">▲</button>` +
@@ -2811,6 +2840,31 @@ const GLYPH_FOR = [
   [/^(Size Z|Height|Cut height|Length|Half height|Thickness)$/, 'sizeZ'],
   [/^Size$/, 'span']
 ];
+const PRIM_ICON = {
+  sphere: '<circle cx="12" cy="12" r="8"/><path d="M4 12a8 3 0 0 0 16 0"/>',
+  box: '<path d="M12 3 20 7.5v9L12 21l-8-4.5v-9z"/><path d="M4 7.5 12 12l8-4.5M12 12v9"/>',
+  cylinder: '<ellipse cx="12" cy="6" rx="7" ry="3"/><path d="M5 6v12c0 1.7 3.1 3 7 3s7-1.3 7-3V6"/>',
+  capsule: '<rect x="7" y="3" width="10" height="18" rx="5"/><path d="M7 9h10M7 15h10" opacity=".5"/>',
+  torus: '<ellipse cx="12" cy="12" rx="9" ry="5.5"/><path d="M8 12.5c1.2 1.4 6.8 1.4 8 0M9 11.8c1.5-1.2 4.5-1.2 6 0"/>',
+  cone: '<path d="M12 3 5 18c0 1.7 3.1 3 7 3s7-1.3 7-3z"/><path d="M5 18c0 1.7 3.1 3 7 3s7-1.3 7-3" opacity=".5"/>',
+  ellipsoid: '<ellipse cx="12" cy="12" rx="9" ry="6"/><path d="M3 12a9 2.5 0 0 0 18 0"/>',
+  prism: '<path d="M8 4h8l5 8-5 8H8l-5-8z"/>',
+  pyramid: '<path d="M12 3 3 18l9 3 9-3z"/><path d="M12 3v18M3 18l18 0" opacity=".5"/>',
+  octa: '<path d="M12 2 20 12 12 22 4 12z"/><path d="M4 12h16M12 2v20" opacity=".5"/>',
+  dome: '<path d="M4 17a8 11 0 0 1 16 0z"/><path d="M3 20h18"/>',
+  arc: '<path d="M4 18a8 8 0 0 1 16 0"/><path d="M8 18a4 4 0 0 1 8 0"/>',
+  link: '<rect x="3" y="8" width="18" height="8" rx="4"/><rect x="7" y="11" width="10" height="2" rx="1"/>',
+  tri: '<path d="M12 4 21 19H3z"/>',
+  plane: '<path d="M3 15 9 7h12l-6 8z"/>',
+  field: '<path d="M3 14c3-6 5-6 9-1s6 4 9-2"/><path d="M3 20h18M3 4h18" opacity=".5"/>',
+  wire: '<path d="M3 17c4-12 8 4 11-6 1-3 3-4 7-4"/><circle cx="3.5" cy="17" r="1.2"/><circle cx="20.5" cy="7" r="1.2"/>',
+  sweep: '<path d="M4 18c0-8 6-12 16-12"/><ellipse cx="4.5" cy="18" rx="2" ry="3"/><ellipse cx="19.5" cy="6.2" rx="3" ry="2"/>',
+  profile: '<path d="M5 20V8l5-4h4l5 4v12z"/>',
+  construct: '<path d="M14 4l6 6-9 9H5v-6z"/><path d="M12 6l6 6"/>'
+};
+const primIcon = k => `<svg class="pi" viewBox="0 0 24 24" fill="none" stroke="currentColor"` +
+  ` stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">` +
+  `${PRIM_ICON[k] || '<circle cx="12" cy="12" r="7"/>'}</svg>`;
 function glyph(name, axis) {
   const body = GLYPH[name] || GLYPH.span;
   const col = axis ? ` style="color:var(--${axis})"` : '';
@@ -3269,7 +3323,7 @@ const offered = () => PRIM_KEYS.filter(k =>
 $('addBtn').onclick = () => {
   openModal('Add a shape',
     `<div class="picker">${offered().map(k =>
-      `<button data-prim="${k}">${PRIMS[k].name}</button>`).join('')}</div>`,
+      `<button data-prim="${k}">${primIcon(k)}<span>${PRIMS[k].name}</span></button>`).join('')}</div>`,
     card => {
       card.onclick = e => {
         const b = e.target.closest('button[data-prim]');
@@ -3296,14 +3350,79 @@ $('addBtn').onclick = () => {
 const clone = n => JSON.parse(JSON.stringify(n));
 const nudge = c => { c.p[0] = Math.min(c.p[0] + 10, 150); return c; };
 
-$('dupBtn').onclick = () => {
-  if (!picked.size) return;
-  const src = nodes.filter(n => picked.has(n));    // in list order
+// Symmetry: '' (off), 'x' or 'y'. A copy lands on the far side of that axis --
+// the plane where the coordinate is zero -- instead of being nudged aside.
+// The turn is reflected by conjugating with the mirror (S.R.S), which keeps it
+// a rotation; exact for a shape that is itself symmetric about its own axes,
+// and a close approximation for a lopsided one like a wedge.
+let symAxis = '';
+function mirrorNode(c, ax) {
+  const i = ax === 'x' ? 0 : 1;
+  c.p[i] = -c.p[i];
+  const sg = [1, 1, 1]; sg[i] = -1;
+  const m = eulerToM(c.r);
+  for (let r = 0; r < 3; r++)
+    for (let k = 0; k < 3; k++) m[3 * r + k] *= sg[r] * sg[k];
+  c.r = mToEuler(m).map(v => Math.round(v * 1000) / 1000 + 0);
+  return c;
+}
+// where a copy of `n` goes: mirrored when symmetry is on and that would
+// actually be somewhere else, nudged aside otherwise
+function placeCopy(n) {
+  const c = clone(n);
+  if (symAxis && Math.abs(n.p[symAxis === 'x' ? 0 : 1]) > 0.05)
+    return mirrorNode(c, symAxis);
+  return nudge(c);
+}
+$('symSeg').onclick = e => {
+  const b = e.target.closest('button');
+  if (!b) return;
+  symAxis = b.dataset.sym;
+  [...$('symSeg').children].forEach(x => x.classList.toggle('on', x === b));
+};
+
+// Copy remembers the selection; paste is a duplicate of it. References are
+// kept for the multi-shape (whole body) path, and clones as a fallback for
+// when undo or a delete has replaced the originals.
+let clip = null;
+function copySel() {
+  const src = nodes.filter(n => picked.has(n));
+  if (!src.length) return false;
+  clip = { refs: src, copies: src.map(clone) };
+  return true;
+}
+function pasteClip() {
+  if (!clip) return;
+  const live = clip.refs.filter(n => nodes.includes(n));
+  if (live.length === clip.refs.length) { duplicateNodes(live); return; }
+  snapshot();
+  const made = clip.copies.map(c => {
+    const m = placeCopy(c);
+    if (!bodyById(m.b)) m.b = activeBody;
+    if (m.op !== 'add') m.tg = null;
+    return m;
+  });
+  nodes.push(...made);
+  picked = new Set(made); sel = nodes.indexOf(made[0]);
+  sceneChanged(); renderList(); renderInspector(); save(); needDraw();
+}
+addEventListener('keydown', e => {
+  if (!(e.ctrlKey || e.metaKey) || e.altKey) return;
+  const t = e.target;
+  if (t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName))) return;
+  if (modal.style.display === 'flex') return;
+  if (e.key === 'c' || e.key === 'C') { if (copySel()) e.preventDefault(); }
+  else if (e.key === 'v' || e.key === 'V') { if (clip) { e.preventDefault(); pasteClip(); } }
+});
+
+$('dupBtn').onclick = () => duplicateNodes(nodes.filter(n => picked.has(n)));
+function duplicateNodes(src) {
+  if (!src.length) return;
 
   // one shape: copy it beside itself, in the body it already belongs to
   if (src.length === 1) {
     snapshot();
-    const c = nudge(clone(src[0]));
+    const c = placeCopy(src[0]);
     nodes.splice(sel + 1, 0, c);
     sel++;
     resetPicked();
@@ -3333,7 +3452,7 @@ $('dupBtn').onclick = () => {
     toNew.set(oldId, id);
   }
   const made = carried.map(n => {
-    const c = nudge(clone(n));
+    const c = placeCopy(n);
     if (c.op === 'add') c.b = toNew.get(n.b);
     else c.tg = n.tg.map(t => toNew.get(t));
     return c;
@@ -3350,7 +3469,7 @@ $('dupBtn').onclick = () => {
   sel = nodes.indexOf(made[0]);
   syncBodies();
   sceneChanged(); renderList(); renderInspector(); save(); needDraw();
-};
+}
 $('delBtn').onclick = () => {
   if (!picked.size) return;
   snapshot();
