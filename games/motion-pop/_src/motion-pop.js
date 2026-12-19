@@ -82,6 +82,20 @@
   var landmarker = null;
   var lastVideoTime = -1;
   var inferMs = 0, detectFps = 0, detectCount = 0, detectStamp = performance.now();
+  // Real camera frames. requestVideoFrameCallback fires once per new frame the
+  // camera delivers, so the tracker runs once per picture. Without it we fall
+  // back to watching video.currentTime, which some browsers advance on every
+  // screen refresh, so the same picture can be tracked twice.
+  // The count is pictures that actually reached the page: if tracking is slow,
+  // the browser skips frames while the page is busy, so it can read below the
+  // rate the camera itself reports (shown in brackets).
+  var HAS_RVFC = "requestVideoFrameCallback" in HTMLVideoElement.prototype;
+  var freshFrame = false, camCount = 0, camFps = 0, camReportedFps = 0;
+  function onCameraFrame() {
+    freshFrame = true;
+    camCount += 1;
+    video.requestVideoFrameCallback(onCameraFrame);
+  }
   var lastLandmarks = null;
   var detectFailed = false;
 
@@ -215,6 +229,10 @@
     });
     video.srcObject = stream;
     await video.play();
+    var track = stream.getVideoTracks()[0];
+    var settings = track && track.getSettings ? track.getSettings() : {};
+    camReportedFps = settings.frameRate || 0;
+    if (HAS_RVFC) video.requestVideoFrameCallback(onCameraFrame);
 
     setStatus("Loading the tracking model from this site (about 15 MB the first time)...");
     var vision = await import(VISION_URL);
@@ -231,8 +249,14 @@
   }
 
   function detect(now) {
-    if (!landmarker || detectFailed || video.readyState < 2 || video.currentTime === lastVideoTime) return;
-    lastVideoTime = video.currentTime;
+    if (!landmarker || detectFailed || video.readyState < 2) return;
+    if (HAS_RVFC) {
+      if (!freshFrame) return;
+      freshFrame = false;
+    } else {
+      if (video.currentTime === lastVideoTime) return;
+      lastVideoTime = video.currentTime;
+    }
     var t0 = performance.now();
     var res;
     try { res = landmarker.detectForVideo(video, now); }
@@ -364,10 +388,15 @@
 
     if (now - detectStamp > 1000) {
       detectFps = detectCount * 1000 / (now - detectStamp);
+      camFps = camCount * 1000 / (now - detectStamp);
       detectCount = 0;
+      camCount = 0;
       detectStamp = now;
       if (mode === "camera" && !detectFailed) {
-        $("stats").textContent = "tracking " + detectFps.toFixed(0) + " fps · model " + inferMs.toFixed(0) + " ms\npopped " + popped + " · missed " + missed +
+        // camera: new pictures per second (measured; the camera's own claim in brackets)
+        var cam = HAS_RVFC ? camFps.toFixed(0) : "?";
+        if (camReportedFps) cam += " (says " + Math.round(camReportedFps) + ")";
+        $("stats").textContent = "camera " + cam + " fps · tracking " + detectFps.toFixed(0) + " fps\nmodel " + inferMs.toFixed(0) + " ms · popped " + popped + " · missed " + missed +
           "\n" + (navigator.onLine ? "on this device · online" : "on this device · offline");
       } else if (mode === "touch") {
         $("stats").textContent = "touch mode\npopped " + popped + " · missed " + missed +
