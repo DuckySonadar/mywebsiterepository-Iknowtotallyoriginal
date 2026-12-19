@@ -49,7 +49,7 @@ function selectEditor(src, label) {
 // ─── HANDLE HASH ROUTING ──────────────────────────────────────
 function routeFromHash() {
   const hash = window.location.hash.replace("#", "") || "home";
-  const valid = ["home", "gallery", "about", "editor"];
+  const valid = ["home", "gallery", "about", "editor", "games"];
   showSection(valid.includes(hash) ? hash : "home");
 }
 
