@@ -1,128 +1,12 @@
-<!DOCTYPE html>
-<html lang="en">
-<head>
-<meta charset="utf-8">
-<title>Motion Pop · Josiah's Maker Cave</title>
-<meta name="description" content="Motion Pop: pop falling orbs with your hands, tracked through your camera, or with touch. A motion-game sandbox from Josiah's Maker Cave.">
-<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta name="theme-color" content="#000000">
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Anton&family=Inter:wght@400;600;700&display=swap" rel="stylesheet">
-<style>
-/* Same palette and type as the Maker Cave site (css/style.css):
-   accents on black, Impact/Anton display, Inter body, no rounded corners. */
-:root{
-  color-scheme:dark;
-  --c-orange:#F54D27;--c-yellow:#F5E427;--c-mint:#25E8BB;--c-purple:#B038D1;
-  --white:#fff;--bg:#000;--text:#e9e9e9;--text-dim:#8a8a8a;
-  --font-display:'Impact','Anton','Haettenschweiler','Arial Narrow Bold',sans-serif;
-  --font-body:'Inter',system-ui,'Helvetica Neue',Arial,sans-serif;
-  --font-mono:ui-monospace,'Cascadia Code','SFMono-Regular','Courier New',monospace;
-}
-*{box-sizing:border-box;margin:0;padding:0}
-html,body{height:100%;background:var(--bg);color:var(--text);font:16px/1.5 var(--font-body);overflow:hidden;touch-action:none;-webkit-user-select:none;user-select:none;-webkit-font-smoothing:antialiased}
-canvas{position:fixed;left:0;top:0;width:100%;height:100%;display:block}
-button{font:inherit;color:inherit;border:none;background:none;cursor:pointer;border-radius:0}
-button:focus-visible,a:focus-visible,input:focus-visible{outline:3px solid var(--c-yellow);outline-offset:2px}
-
-/* ---- HUD ---- */
-#hud{position:fixed;left:0;right:0;top:0;padding:max(14px,env(safe-area-inset-top)) max(18px,env(safe-area-inset-right)) 0 max(18px,env(safe-area-inset-left));display:flex;justify-content:space-between;align-items:flex-start;pointer-events:none}
-#score{font-family:var(--font-display);font-size:clamp(2.6rem,9vw,4.4rem);line-height:.9;color:var(--white)}
-#combo{font-family:var(--font-display);font-size:1.3rem;letter-spacing:.03em;text-transform:uppercase;color:var(--c-yellow);min-height:1.6rem;margin-top:4px}
-#stats{font:.68rem/1.7 var(--font-mono);letter-spacing:.12em;text-transform:uppercase;color:var(--text-dim);text-align:right;white-space:pre}
-#gear{pointer-events:auto;margin-top:8px;font-family:var(--font-display);font-size:1.15rem;letter-spacing:.03em;text-transform:uppercase;color:var(--c-yellow);padding:6px 12px;line-height:1}
-#gear:hover,#gear[aria-expanded=true]{background:var(--c-yellow);color:#000}
-
-/* ---- settings panel ---- */
-#panel{position:fixed;right:max(18px,env(safe-area-inset-right));top:calc(max(14px,env(safe-area-inset-top)) + 96px);width:min(320px,calc(100vw - 36px));background:#000;padding:18px 20px 20px;display:none;max-height:calc(100vh - 140px);overflow:auto}
-#panel.open{display:block}
-#panel h2{font-family:var(--font-display);font-size:1.6rem;letter-spacing:.02em;text-transform:uppercase;color:var(--c-yellow);line-height:1;margin-bottom:6px}
-#panel label{display:flex;justify-content:space-between;margin:16px 0 6px;font:.7rem var(--font-mono);letter-spacing:.14em;text-transform:uppercase;color:var(--text-dim)}
-#panel label b{color:var(--white);font-weight:400;font-variant-numeric:tabular-nums}
-#panel input[type=range]{width:100%;accent-color:var(--c-orange)}
-#panel .row{display:flex;align-items:center;gap:10px;margin:14px 0 0;font-size:.95rem;color:var(--text)}
-#panel .row input{accent-color:var(--c-mint);width:18px;height:18px;flex:none}
-#panel small{display:block;margin-top:18px;font:.68rem/1.8 var(--font-mono);letter-spacing:.08em;text-transform:uppercase;color:var(--text-dim)}
-
-/* ---- buttons (match .big-btn on the site) ---- */
-.btn{display:block;width:100%;margin-top:14px;padding:15px 24px;font-family:var(--font-display);font-size:1.35rem;letter-spacing:.03em;text-transform:uppercase;text-align:left;line-height:1;transition:background .12s,color .12s,transform .1s}
-.btn.primary{background:var(--c-yellow);color:#000}
-.btn.primary:hover{background:var(--white);transform:translateY(-2px)}
-.btn.ghost{color:var(--c-mint);padding-left:0}
-.btn.ghost:hover{color:var(--white)}
-.btn.small{font-size:1.1rem;padding:10px 16px;background:var(--c-orange);color:#000;text-align:center;margin-top:20px}
-.btn.small:hover{background:var(--white)}
-.btn:disabled{opacity:.5;cursor:wait;transform:none}
-
-/* ---- start screen ---- */
-#start{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;background:#000;padding:max(24px,env(safe-area-inset-top)) 24px 24px;overflow:auto}
-#start.hide{display:none}
-#card{width:100%;max-width:480px}
-.kicker{font:.72rem var(--font-mono);letter-spacing:.22em;text-transform:uppercase;color:var(--text-dim);margin-bottom:12px}
-#card h1{font-family:var(--font-display);font-size:clamp(3.4rem,15vw,5.5rem);line-height:.9;letter-spacing:.01em;text-transform:uppercase;color:var(--white);margin-bottom:20px}
-#card h1 span{color:var(--c-orange)}
-#card p.lede{font-size:1.1rem;font-weight:700;color:var(--white);margin-bottom:10px}
-#status{min-height:1.6em;margin-top:18px;font:.75rem/1.6 var(--font-mono);letter-spacing:.08em;text-transform:uppercase;color:var(--c-mint)}
-#tips{margin-top:18px;font-size:.92rem;line-height:1.6;color:var(--text)}
-#tips b{color:var(--c-purple);font-family:var(--font-display);font-weight:400;font-size:1.05rem;letter-spacing:.03em;text-transform:uppercase;display:block;margin-bottom:2px}
-.back{display:inline-block;margin-top:26px;font:.72rem var(--font-mono);letter-spacing:.16em;text-transform:uppercase;color:var(--c-mint);text-decoration:none;border-bottom:2px solid var(--c-mint);padding-bottom:3px}
-.back:hover{color:var(--white);border-color:var(--white)}
-
-@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
-</style>
-</head>
-<body>
-<canvas id="c"></canvas>
-
-<div id="hud">
-  <div><div id="score">0</div><div id="combo"></div></div>
-  <div>
-    <div id="stats"></div>
-    <div style="text-align:right"><button id="gear" aria-expanded="false" aria-controls="panel">Settings</button></div>
-  </div>
-</div>
-
-<div id="panel" role="region" aria-label="Settings">
-  <h2>Tuning</h2>
-  <label for="smooth">Smoothing <b id="v-smooth"></b></label>
-  <input id="smooth" type="range" min="0" max="0.9" step="0.05">
-  <label for="radius">Hit size <b id="v-radius"></b></label>
-  <input id="radius" type="range" min="0.5" max="2.5" step="0.1">
-  <label for="speed">Fall speed <b id="v-speed"></b></label>
-  <input id="speed" type="range" min="0.4" max="2.5" step="0.1">
-  <div class="row"><input id="swing" type="checkbox"><label for="swing" style="all:unset">Require a swing (fast hand) to pop</label></div>
-  <div class="row"><input id="mirror" type="checkbox" checked><label for="mirror" style="all:unset">Mirror view</label></div>
-  <div class="row"><input id="skeleton" type="checkbox" checked><label for="skeleton" style="all:unset">Show skeleton</label></div>
-  <div class="row"><input id="showcam" type="checkbox" checked><label for="showcam" style="all:unset">Show camera image</label></div>
-  <small>Smoothing hides jitter but adds lag. Try 0 and 0.8 and feel the difference. Camera mode only; touch is always raw.</small>
-  <button id="reset" class="btn small">Reset score</button>
-</div>
-
-<div id="start">
-  <div id="card">
-    <p class="kicker">Maker Cave Games · Motion sandbox</p>
-    <h1>Motion<br><span>Pop</span></h1>
-    <p class="lede">Pop the falling orbs with your hands.</p>
-    <button id="go-cam" class="btn primary">Play with camera →</button>
-    <button id="go-touch" class="btn ghost">Play with touch or mouse →</button>
-    <div id="status" role="status"></div>
-    <div id="tips">
-      <b>Camera tips</b>
-      Prop the device 6 to 8 feet away, landscape, with your whole upper body in frame and light on you.
-      Video stays on your device. Nothing is uploaded.
-    </div>
-    <a class="back" href="../#games">← Back to the Maker Cave</a>
-  </div>
-</div>
-
-<script>
 (function () {
   "use strict";
 
-  var VISION_URL = "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/vision_bundle.mjs";
-  var WASM_URL = "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/wasm";
-  var MODEL_URL = "https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_lite/float16/1/pose_landmarker_lite.task";
+  // Everything is served from this site (see ../vendor/README.md). The page's
+  // Content-Security-Policy blocks any other server, so these must stay local.
+  function local(path) { return new URL(path, document.baseURI).href; }
+  var VISION_URL = local("../vendor/mediapipe/vision_bundle.mjs");
+  var WASM_URL = local("../vendor/mediapipe/wasm");
+  var MODEL_URL = local("../vendor/models/pose_landmarker_lite.task");
 
   // Site palette, used for orbs, hands and skeleton.
   var C = { orange: "#F54D27", yellow: "#F5E427", mint: "#25E8BB", purple: "#B038D1", white: "#ffffff" };
@@ -332,7 +216,7 @@ button:focus-visible,a:focus-visible,input:focus-visible{outline:3px solid var(-
     video.srcObject = stream;
     await video.play();
 
-    setStatus("Loading the tracking model (about 6 MB, first time only)...");
+    setStatus("Loading the tracking model from this site (about 15 MB the first time)...");
     var vision = await import(VISION_URL);
     var fileset = await vision.FilesetResolver.forVisionTasks(WASM_URL);
     async function make(delegate) {
@@ -483,9 +367,11 @@ button:focus-visible,a:focus-visible,input:focus-visible{outline:3px solid var(-
       detectCount = 0;
       detectStamp = now;
       if (mode === "camera" && !detectFailed) {
-        $("stats").textContent = "tracking " + detectFps.toFixed(0) + " fps · model " + inferMs.toFixed(0) + " ms\npopped " + popped + " · missed " + missed;
+        $("stats").textContent = "tracking " + detectFps.toFixed(0) + " fps · model " + inferMs.toFixed(0) + " ms\npopped " + popped + " · missed " + missed +
+          "\n" + (navigator.onLine ? "on this device · online" : "on this device · offline");
       } else if (mode === "touch") {
-        $("stats").textContent = "touch mode\npopped " + popped + " · missed " + missed;
+        $("stats").textContent = "touch mode\npopped " + popped + " · missed " + missed +
+          "\n" + (navigator.onLine ? "on this device · online" : "on this device · offline");
       }
     }
     requestAnimationFrame(frame);
@@ -514,6 +400,3 @@ button:focus-visible,a:focus-visible,input:focus-visible{outline:3px solid var(-
 
   requestAnimationFrame(frame);
 })();
-</script>
-</body>
-</html>

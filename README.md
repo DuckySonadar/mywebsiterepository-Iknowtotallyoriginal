@@ -17,7 +17,8 @@ josiahs-maker-cave/
 │   └── ...
 ├── inventory-manifest.json    ← Generate this for GitHub Pages (see below)
 ├── games/                     ← Browser games, linked from the GAMES section
-│   └── motion-pop.html        ← camera/touch motion sandbox (MediaPipe pose, from CDN)
+│   ├── motion-pop/            ← camera/touch motion sandbox; runs fully on-device
+│   └── vendor/                ← MediaPipe, pose model, fonts, served locally (see its README)
 ├── tools/                     ← The modelling apps; this repo is their home
 │   ├── sdf-editor.html        ← MetaMeld, built — this is the file that ships
 │   ├── sdf-editor.shell.html  ← its source: everything but the geometry
