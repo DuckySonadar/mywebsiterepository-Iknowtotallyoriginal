@@ -1,0 +1,64 @@
+<!--
+  Motion Pop: the game's markup. SOURCE ONLY: this folder starts with "_", so
+  GitHub Pages (Jekyll) does not publish it. games/encrypt-game.mjs encrypts
+  this file and motion-pop.js into ../motion-pop.enc.json, and ../index.html
+  decrypts that in the browser once the player enters the password.
+-->
+<canvas id="c"></canvas>
+
+<div id="hud">
+  <div><div id="score">0</div><div id="combo"></div></div>
+  <div>
+    <div id="stats"></div>
+    <div class="gear-wrap"><button id="gear" aria-expanded="false" aria-controls="panel">Settings</button></div>
+  </div>
+</div>
+
+<div id="panel" role="region" aria-label="Settings">
+  <h2>Tuning</h2>
+  <label for="smooth">Smoothing <b id="v-smooth"></b></label>
+  <input id="smooth" type="range" min="0" max="0.9" step="0.05">
+  <label for="radius">Hit size <b id="v-radius"></b></label>
+  <input id="radius" type="range" min="0.5" max="2.5" step="0.1">
+  <label for="speed">Fall speed <b id="v-speed"></b></label>
+  <input id="speed" type="range" min="0.4" max="2.5" step="0.1">
+  <div class="row"><input id="swing" type="checkbox"><label for="swing">Require a swing (fast hand) to pop</label></div>
+  <div class="row"><input id="mirror" type="checkbox" checked><label for="mirror">Mirror view</label></div>
+  <div class="row"><input id="skeleton" type="checkbox" checked><label for="skeleton">Show skeleton</label></div>
+  <div class="row"><input id="showcam" type="checkbox" checked><label for="showcam">Show camera image</label></div>
+  <small>Smoothing hides jitter but adds lag. Try 0 and 0.8 and feel the difference. Camera mode only; touch is always raw.</small>
+  <small class="local">Runs 100% on this device. Go offline any time; the game keeps working.</small>
+  <button id="reset" class="btn small">Reset score</button>
+</div>
+
+<div id="start">
+  <div class="card">
+    <p class="kicker">Maker Cave Games · Motion sandbox</p>
+    <h1>Motion<br><span>Pop</span></h1>
+    <p class="lede">Pop the falling orbs with your hands.</p>
+    <button id="go-cam" class="btn primary">Play with camera →</button>
+    <button id="go-touch" class="btn ghost">Play with touch or mouse →</button>
+    <div id="status" role="status"></div>
+
+    <section class="notice" aria-labelledby="local-h">
+      <h2 id="local-h">Everything stays on your device</h2>
+      <p>
+        Your camera video, the body tracking and the game all run inside your browser.
+        Nothing is uploaded, recorded or stored. The page is locked so it can only load
+        its own files from this site and can't send data to any server.
+      </p>
+      <p class="proof">
+        <b>Don't take our word for it:</b> start the game with the camera, then switch on
+        airplane mode or unplug from the internet. It keeps tracking you, because nothing
+        ever needed to leave.
+      </p>
+    </section>
+
+    <div id="tips">
+      <b>Camera tips</b>
+      Prop the device 6 to 8 feet away, landscape, with your whole upper body in frame and light on you.
+    </div>
+    <a class="back" href="../../#games">← Back to the Maker Cave</a>
+  </div>
+</div>
+

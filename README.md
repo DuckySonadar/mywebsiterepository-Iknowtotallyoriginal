@@ -18,6 +18,9 @@ josiahs-maker-cave/
 ├── inventory-manifest.json    ← Generate this for GitHub Pages (see below)
 ├── games/                     ← Browser games, linked from the GAMES section
 │   ├── motion-pop/            ← camera/touch motion sandbox; runs fully on-device
+│   │   ├── index.html         ← password gate; unlock.js decrypts motion-pop.enc.json
+│   │   └── _src/              ← the readable game; NOT published (Jekyll skips "_")
+│   ├── encrypt-game.mjs       ← re-encrypts _src/ (run by .github/workflows/encrypt-motion-pop.yml)
 │   └── vendor/                ← MediaPipe, pose model, fonts, served locally (see its README)
 ├── tools/                     ← The modelling apps; this repo is their home
 │   ├── sdf-editor.html        ← MetaMeld, built — this is the file that ships

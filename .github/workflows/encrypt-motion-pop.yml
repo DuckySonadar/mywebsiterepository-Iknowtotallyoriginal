@@ -1,0 +1,59 @@
+# Encrypts Motion Pop with the password in the GAME_PASSWORD secret and
+# commits games/motion-pop/motion-pop.enc.json to the branch it ran on.
+#
+# The password lives only in the repository secret: never in the repo, never
+# in this log (Actions masks it). To set or change it: Settings → Secrets and
+# variables → Actions → GAME_PASSWORD, then run this workflow from the Actions
+# tab (or re-run its last job).
+#
+# The readable game is in games/motion-pop/_src/, which Pages does not publish
+# (Jekyll skips folders starting with "_"), so the live site serves only the
+# encrypted file. See games/encrypt-game.mjs.
+name: encrypt motion pop
+
+on:
+  push:
+    paths:
+      - 'games/motion-pop/_src/**'
+      - 'games/encrypt-game.mjs'
+      - '.github/workflows/encrypt-motion-pop.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: encrypt-motion-pop-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  encrypt:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: the password secret is set
+        env:
+          GAME_PASSWORD: ${{ secrets.GAME_PASSWORD }}
+        run: |
+          if [ -z "$GAME_PASSWORD" ]; then
+            echo "::error::No GAME_PASSWORD secret. Add it under Settings → Secrets and variables → Actions, then re-run this job."
+            exit 1
+          fi
+
+      - name: encrypt
+        env:
+          GAME_PASSWORD: ${{ secrets.GAME_PASSWORD }}
+        run: node games/encrypt-game.mjs
+
+      - name: commit the encrypted game
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add games/motion-pop/motion-pop.enc.json
+          git commit -m "Encrypt Motion Pop (from GAME_PASSWORD)"
+          git push origin "HEAD:${GITHUB_REF_NAME}"
