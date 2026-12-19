@@ -225,6 +225,15 @@ html, body {
   transition: background 0.12s, transform 0.1s;
 }
 .big-btn:hover { background: var(--white); transform: translateY(-2px); }
+.big-btn-mint { background: var(--c-mint); }
+a.big-btn { display: inline-block; text-decoration: none; }
+
+.home-ctas {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 14px;
+}
 
 /* ============================================================
    SECTION TITLES (Gallery, About)
@@ -428,6 +437,33 @@ html, body {
   text-transform: uppercase;
   color: var(--text-dim);
   margin-top: 8px;
+}
+
+/* ============================================================
+   GAMES — one block per game, linked out to its own page
+   ============================================================ */
+.games-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+  gap: 56px;
+  max-width: 1200px;
+  padding-bottom: 9vh;
+}
+.game > p {
+  font-size: 1.02rem;
+  line-height: 1.75;
+  color: var(--text);
+  max-width: 620px;
+  margin-bottom: 24px;
+}
+.game .game-note {
+  font-family: var(--font-mono);
+  font-size: 0.68rem;
+  letter-spacing: 0.12em;
+  line-height: 1.8;
+  text-transform: uppercase;
+  color: var(--text-dim);
+  margin: 18px 0 0;
 }
 
 /* ============================================================

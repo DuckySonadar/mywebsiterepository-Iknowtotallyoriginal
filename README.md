@@ -16,6 +16,8 @@ josiahs-maker-cave/
 │   ├── FGT-0001 Infinity Cube.jpg
 │   └── ...
 ├── inventory-manifest.json    ← Generate this for GitHub Pages (see below)
+├── games/                     ← Browser games, linked from the GAMES section
+│   └── motion-pop.html        ← camera/touch motion sandbox (MediaPipe pose, from CDN)
 ├── tools/                     ← The modelling apps; this repo is their home
 │   ├── sdf-editor.html        ← MetaMeld, built — this is the file that ships
 │   ├── sdf-editor.shell.html  ← its source: everything but the geometry
