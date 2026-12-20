@@ -25,7 +25,21 @@
   <div class="row"><input id="swing" type="checkbox"><label for="swing">Require a swing (fast hand) to pop</label></div>
   <div class="row"><input id="mirror" type="checkbox" checked><label for="mirror">Mirror view</label></div>
   <div class="row"><input id="skeleton" type="checkbox" checked><label for="skeleton">Show skeleton</label></div>
-  <div class="row"><input id="showcam" type="checkbox" checked><label for="showcam">Show camera image</label></div>
+  <label for="bg">Background</label>
+  <select id="bg">
+    <option value="silhouette">Silhouette (hides your room)</option>
+    <option value="camera">Camera image</option>
+    <option value="off">Off (skeleton only)</option>
+  </select>
+  <div id="silcolor-row">
+    <label for="silcolor">Silhouette color</label>
+    <select id="silcolor">
+      <option value="purple">Purple</option>
+      <option value="orange">Orange</option>
+      <option value="mint">Mint</option>
+      <option value="yellow">Yellow</option>
+    </select>
+  </div>
   <small>Smoothing hides jitter but adds lag. Try 0 and 0.8 and feel the difference. Camera mode only; touch is always raw.</small>
   <small class="local">Runs 100% on this device. Go offline any time; the game keeps working.</small>
   <button id="reset" class="btn small">Reset score</button>

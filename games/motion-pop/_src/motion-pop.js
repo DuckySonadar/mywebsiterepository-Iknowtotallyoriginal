@@ -10,7 +10,13 @@
 
   // Site palette, used for orbs, hands and skeleton.
   var C = { orange: "#F54D27", yellow: "#F5E427", mint: "#25E8BB", purple: "#B038D1", white: "#ffffff" };
-  var ORB_COLORS = [C.orange, C.yellow, C.mint, C.purple];
+  var ACCENTS = { orange: C.orange, yellow: C.yellow, mint: C.mint, purple: C.purple };
+  // In silhouette mode the orbs skip the silhouette's color, so they never vanish into you.
+  function orbColors() {
+    var all = [C.orange, C.yellow, C.mint, C.purple];
+    if (mode !== "camera" || S.bg !== "silhouette") return all;
+    return all.filter(function (c) { return c !== ACCENTS[S.silColor]; });
+  }
 
   // Pose landmark indices: 15/16 wrists, 17/18 pinky, 19/20 index, 21/22 thumb
   var HAND_PAIRS = [[15, 19], [16, 20]];
@@ -50,7 +56,7 @@
   }
 
   // ---------- settings ----------
-  var S = { smooth: 0.4, radius: 1.0, speed: 1.0, swing: false, mirror: true, skeleton: true, showcam: true };
+  var S = { smooth: 0.4, radius: 1.0, speed: 1.0, swing: false, mirror: true, skeleton: true, bg: "silhouette", silColor: "purple" };
 
   function bindRange(id, key, fmt) {
     var el = $(id), out = $("v-" + id);
@@ -62,15 +68,40 @@
   bindRange("smooth", "smooth", function (v) { return v === 0 ? "OFF" : v.toFixed(2); });
   bindRange("radius", "radius", function (v) { return v.toFixed(1) + "×"; });
   bindRange("speed", "speed", function (v) { return v.toFixed(1) + "×"; });
-  ["swing", "mirror", "skeleton", "showcam"].forEach(function (id) {
+  // Background: "silhouette" (you, in one accent color; the room is never drawn),
+  // "camera" (the camera image, dimmed) or "off" (black).
+  function bindSelect(id, key, onChange) {
+    var el = $(id);
+    el.value = S[key];
+    el.addEventListener("change", function () { S[key] = el.value; if (onChange) onChange(); });
+  }
+  bindSelect("bg", "bg", function () {
+    $("silcolor-row").hidden = S.bg !== "silhouette";
+    if (landmarker) landmarker.setOptions({ outputSegmentationMasks: S.bg === "silhouette" });
+    haveMask = false;
+  });
+  bindSelect("silcolor", "silColor");
+  $("silcolor-row").hidden = S.bg !== "silhouette";
+  ["swing", "mirror", "skeleton"].forEach(function (id) {
     var el = $(id);
     el.checked = S[id];
     el.addEventListener("change", function () { S[id] = el.checked; });
   });
+  // Open the panel just below the Settings button, wherever the HUD has put it,
+  // so the panel never covers the button that closes it.
+  function placePanel() {
+    var panel = $("panel");
+    if (!panel.classList.contains("open")) return;
+    var top = $("gear").getBoundingClientRect().bottom + 10;
+    panel.style.top = top + "px";
+    panel.style.maxHeight = Math.max(160, window.innerHeight - top - 16) + "px";
+  }
   $("gear").addEventListener("click", function () {
     var open = $("panel").classList.toggle("open");
     $("gear").setAttribute("aria-expanded", open ? "true" : "false");
+    placePanel();
   });
+  window.addEventListener("resize", placePanel);
 
   // ---------- game state ----------
   var mode = null; // "camera" or "touch"
@@ -80,6 +111,9 @@
   var score = 0, combo = 0, popped = 0, missed = 0;
   var spawnT = 0;
   var landmarker = null;
+  var engine = "";            // "GPU" or "CPU": which engine the tracker runs on
+  var makeLandmarker = null;  // set once the library has loaded
+  var emptyMasks = 0, switchingEngine = false;
   var lastVideoTime = -1;
   var inferMs = 0, detectFps = 0, detectCount = 0, detectStamp = performance.now();
   // Real camera frames. requestVideoFrameCallback fires once per new frame the
@@ -120,7 +154,7 @@
       y: -r,
       vy: H * 0.2 * (0.8 + Math.random() * 0.5),
       r: r,
-      color: ORB_COLORS[Math.floor(Math.random() * ORB_COLORS.length)]
+      color: (function (cs) { return cs[Math.floor(Math.random() * cs.length)]; })(orbColors())
     });
   }
 
@@ -237,15 +271,36 @@
     setStatus("Loading the tracking model from this site (about 15 MB the first time)...");
     var vision = await import(VISION_URL);
     var fileset = await vision.FilesetResolver.forVisionTasks(WASM_URL);
-    async function make(delegate) {
+    makeLandmarker = function (delegate) {
       return vision.PoseLandmarker.createFromOptions(fileset, {
         baseOptions: { modelAssetPath: MODEL_URL, delegate: delegate },
         runningMode: "VIDEO",
-        numPoses: 1
+        numPoses: 1,
+        outputSegmentationMasks: S.bg === "silhouette"
       });
+    };
+    try { landmarker = await makeLandmarker("GPU"); engine = "GPU"; }
+    catch (err) { landmarker = await makeLandmarker("CPU"); engine = "CPU"; }
+  }
+
+  // Some GPUs track the body fine but hand back an empty silhouette mask (seen
+  // in headless Chromium; unknown on real devices). If a body is being tracked
+  // but the mask stays empty for a while, rebuild the tracker on the CPU, where
+  // the mask is computed directly. It costs some speed but the silhouette works.
+  async function switchToCPU() {
+    if (switchingEngine || engine !== "GPU" || !makeLandmarker) return;
+    switchingEngine = true;
+    try {
+      var next = await makeLandmarker("CPU");
+      var old = landmarker;
+      landmarker = next;
+      engine = "CPU";
+      if (old) old.close();
+    } catch (err) {
+      // Keep the GPU tracker; the game still works, only without a silhouette.
     }
-    try { landmarker = await make("GPU"); }
-    catch (err) { landmarker = await make("CPU"); }
+    emptyMasks = 0;
+    switchingEngine = false;
   }
 
   function detect(now) {
@@ -258,14 +313,33 @@
       lastVideoTime = video.currentTime;
     }
     var t0 = performance.now();
-    var res;
-    try { res = landmarker.detectForVideo(video, now); }
+    var res = null, thisMaskMs = 0;
+    try {
+      // The callback form hands us the mask without copying it; it is only
+      // valid inside the callback, so the silhouette is painted right here.
+      landmarker.detectForVideo(video, now, function (r) {
+        res = r;
+        var mask = r.segmentationMasks && r.segmentationMasks[0];
+        if (S.bg === "silhouette" && mask) {
+          var tm = performance.now();
+          var visible = paintSilhouette(mask);
+          thisMaskMs = performance.now() - tm;
+          emptyMasks = visible ? 0 : emptyMasks + 1;
+          if (emptyMasks >= 15) switchToCPU();
+        } else {
+          haveMask = false;
+        }
+      });
+    }
     catch (err) {
       detectFailed = true;
       $("stats").textContent = "tracking error: " + err.message;
       return;
     }
-    inferMs = inferMs ? inferMs * 0.9 + (performance.now() - t0) * 0.1 : performance.now() - t0;
+    if (!res) return;
+    var took = performance.now() - t0 - thisMaskMs;
+    inferMs = inferMs ? inferMs * 0.9 + took * 0.1 : took;
+    if (S.bg === "silhouette") maskMs = maskMs ? maskMs * 0.9 + thisMaskMs * 0.1 : thisMaskMs;
     detectCount += 1;
     var lms = res.landmarks && res.landmarks[0];
     lastLandmarks = lms || null;
@@ -281,9 +355,54 @@
     }
   }
 
+  // ---------- silhouette ----------
+  // The mask holds, per camera pixel, how sure the model is that it's you
+  // (0 to 1). We turn it into a solid accent-colored cutout on a small canvas
+  // the size of the mask, then draw that scaled up like the camera image.
+  var maskCanvas = document.createElement("canvas");
+  var maskCtx = maskCanvas.getContext("2d");
+  var maskImg = null, maskColor = "", haveMask = false, maskMs = 0;
+
+  function paintSilhouette(mask) {
+    var w = mask.width, h = mask.height;
+    if (!maskImg || maskCanvas.width !== w || maskCanvas.height !== h) {
+      maskCanvas.width = w; maskCanvas.height = h;
+      maskImg = maskCtx.createImageData(w, h);
+      maskColor = "";
+    }
+    var d = maskImg.data;
+    var hex = ACCENTS[S.silColor];
+    if (maskColor !== hex) {
+      var r = parseInt(hex.slice(1, 3), 16), g = parseInt(hex.slice(3, 5), 16), b = parseInt(hex.slice(5, 7), 16);
+      for (var k = 0; k < d.length; k += 4) { d[k] = r; d[k + 1] = g; d[k + 2] = b; }
+      maskColor = hex;
+    }
+    var a = mask.getAsFloat32Array();
+    // Ramp 0.35..0.6 to fully clear..fully solid: a firm edge, a little soft.
+    var solid = 0;
+    for (var i = 0, j = 3; i < a.length; i++, j += 4) {
+      var v = a[i];
+      d[j] = (v - 0.35) * 1020;
+      if (v > 0.5) solid++;
+    }
+    maskCtx.putImageData(maskImg, 0, 0);
+    haveMask = true;
+    // A tracked body that fills under 0.1% of the picture means the mask is empty.
+    return solid > a.length * 0.001;
+  }
+
+  function drawSilhouette() {
+    if (mode !== "camera" || S.bg !== "silhouette" || !haveMask) return;
+    var m = coverMap();
+    ctx.save();
+    if (S.mirror) { ctx.translate(W, 0); ctx.scale(-1, 1); }
+    ctx.drawImage(maskCanvas, m.dx, m.dy, m.vw * m.s, m.vh * m.s);
+    ctx.restore();
+  }
+
   // ---------- drawing ----------
   function drawCamera() {
-    if (mode !== "camera" || !S.showcam || video.readyState < 2) return;
+    if (mode !== "camera" || S.bg !== "camera" || video.readyState < 2) return;
     var m = coverMap();
     ctx.save();
     ctx.globalAlpha = 0.45;
@@ -296,7 +415,7 @@
     if (mode !== "camera" || !S.skeleton || !lastLandmarks) return;
     var m = coverMap();
     ctx.save();
-    ctx.strokeStyle = C.mint;
+    ctx.strokeStyle = S.bg === "silhouette" && haveMask ? "#000" : C.mint;
     ctx.lineWidth = 4;
     ctx.lineCap = "butt";
     for (var i = 0; i < BONES.length; i++) {
@@ -381,6 +500,7 @@
     ctx.fillStyle = "#000";
     ctx.fillRect(0, 0, W, H);
     drawCamera();
+    drawSilhouette();
     drawSkeleton();
     drawOrbs();
     drawParts();
@@ -396,7 +516,9 @@
         // camera: new pictures per second (measured; the camera's own claim in brackets)
         var cam = HAS_RVFC ? camFps.toFixed(0) : "?";
         if (camReportedFps) cam += " (says " + Math.round(camReportedFps) + ")";
-        $("stats").textContent = "camera " + cam + " fps · tracking " + detectFps.toFixed(0) + " fps\nmodel " + inferMs.toFixed(0) + " ms · popped " + popped + " · missed " + missed +
+        $("stats").textContent = "camera " + cam + " fps · tracking " + detectFps.toFixed(0) + " fps\nmodel " + inferMs.toFixed(0) + " ms (" + engine + ")" +
+          (S.bg === "silhouette" ? " · silhouette " + maskMs.toFixed(1) + " ms" : "") +
+          "\npopped " + popped + " · missed " + missed +
           "\n" + (navigator.onLine ? "on this device · online" : "on this device · offline");
       } else if (mode === "touch") {
         $("stats").textContent = "touch mode\npopped " + popped + " · missed " + missed +
