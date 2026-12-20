@@ -1,0 +1,43 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<!--
+  Privacy lock. The browser enforces this, not our code: the page may only
+  load files from this site, and may not send data to any other server.
+  'wasm-unsafe-eval' lets the tracking model's WebAssembly compile; it does not
+  allow eval() of JavaScript. blob: lets unlock.js run the game code it has just
+  decrypted on this device; it opens nothing to other servers.
+-->
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' blob: 'wasm-unsafe-eval'; style-src 'self'; font-src 'self'; img-src 'self' data: blob:; media-src 'self' blob:; connect-src 'self'; worker-src 'self' blob:; base-uri 'none'; form-action 'none'">
+<meta name="referrer" content="no-referrer">
+<meta name="robots" content="noindex">
+<title>Pose Drop · Josiah's Maker Cave</title>
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#000000">
+<link rel="stylesheet" href="pose-drop.css">
+</head>
+<body>
+
+<!-- The game is encrypted (pose-drop.enc.json). unlock.js decrypts it here,
+     on this device, with the password, and puts it in #app. -->
+<div id="app"></div>
+
+<div id="gate">
+  <div class="card">
+    <p class="kicker">Maker Cave Games · Locked preview</p>
+    <h1>Pose<br><span>Drop</span></h1>
+    <p class="lede">This game is still being tested. Enter the password to play.</p>
+    <form class="gate-form" id="gate-form" autocomplete="off">
+      <label for="pw">Password</label>
+      <input class="pw" id="pw" type="password" autocomplete="current-password" autocapitalize="off" spellcheck="false" required>
+      <button class="btn primary" id="unlock" type="submit">Unlock →</button>
+      <div id="gate-msg" role="status"></div>
+    </form>
+    <a class="back" href="../../#games">← Back to the Maker Cave</a>
+  </div>
+</div>
+
+<script src="unlock.js" defer></script>
+</body>
+</html>
