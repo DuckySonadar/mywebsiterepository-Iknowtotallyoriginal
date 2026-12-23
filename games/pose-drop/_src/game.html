@@ -1,0 +1,108 @@
+<!--
+  Pose Drop: the game's markup. SOURCE ONLY: this folder starts with "_", so
+  GitHub Pages (Jekyll) does not publish it. games/encrypt-game.mjs encrypts
+  this file and pose-drop.js into ../pose-drop.enc.json, and ../index.html
+  decrypts that in the browser once the player enters the password.
+-->
+<canvas id="c"></canvas>
+
+<div id="cue" class="hide">
+  <div id="progress-track"><div id="progress"></div></div>
+  <div id="pose-name"></div>
+  <div id="count"></div>
+  <div id="meter"><div id="meter-fill"></div><span id="meter-label"></span></div>
+</div>
+<div id="judge" aria-live="polite"></div>
+
+<div id="hud">
+  <div><div id="score">0</div><div id="combo"></div></div>
+  <div>
+    <div id="stats"></div>
+    <div class="gear-wrap"><button id="gear" aria-expanded="false" aria-controls="panel">Settings</button></div>
+  </div>
+</div>
+
+<div id="panel" role="region" aria-label="Settings">
+  <h2>Settings</h2>
+  <label for="difficulty">Difficulty</label>
+  <select id="difficulty">
+    <option value="easy">Easy (loose poses count)</option>
+    <option value="normal">Normal</option>
+    <option value="hard">Hard (be exact)</option>
+  </select>
+  <label for="volume">Music volume <b id="v-volume"></b></label>
+  <input id="volume" type="range" min="0" max="1" step="0.05">
+  <label for="bg">Background</label>
+  <select id="bg">
+    <option value="silhouette">Silhouette (hides your room)</option>
+    <option value="camera">Camera image</option>
+    <option value="off">Off</option>
+  </select>
+  <div id="silcolor-row">
+    <label for="silcolor">Silhouette color</label>
+    <select id="silcolor">
+      <option value="purple">Purple</option>
+      <option value="orange">Orange</option>
+      <option value="mint">Mint</option>
+      <option value="yellow">Yellow</option>
+    </select>
+  </div>
+  <small>Match the white figure. Each limb turns color as you line it up. Legs only count when the camera can see them.</small>
+  <small class="local">Camera, tracking and music all run on this device.</small>
+</div>
+
+<div id="start">
+  <div class="card">
+    <p class="kicker">Maker Cave Games · Dance</p>
+    <h1>Pose<br><span>Drop</span></h1>
+    <p class="lede">Strike the pose on the drop. Every limb counts.</p>
+    <button id="go-cam" class="btn primary">Play with camera →</button>
+    <button id="go-preview" class="btn ghost">Preview the routine (no camera) →</button>
+    <div id="status" role="status"></div>
+
+    <section class="notice" aria-labelledby="local-h">
+      <h2 id="local-h">Everything stays on your device</h2>
+      <p>
+        Your camera video, the body tracking, the scoring and even the music run inside
+        your browser. The soundtrack, <b>Filament Funk</b>, is played live by your device
+        from a written score, not streamed. Nothing is uploaded, recorded or stored, and
+        the page is locked so it can't send data to any server.
+      </p>
+      <p class="proof">
+        <b>Don't take our word for it:</b> start the game, then switch on airplane mode or
+        unplug from the internet. The music keeps playing and the game keeps tracking you.
+      </p>
+    </section>
+
+    <div id="tips">
+      <b>How to play</b>
+      Prop the device up 6 to 8 feet away with your upper body and hands in frame (whole body
+      is even better). Turn the sound up. A white figure shows each pose; get into it before
+      the countdown hits the drop.
+    </div>
+    <a class="back" href="../../#games">← Back to the Maker Cave</a>
+  </div>
+</div>
+
+<div id="ready" class="overlay hide">
+  <div class="card">
+    <h2 class="overlay-h">Get in the picture</h2>
+    <ul class="checks">
+      <li id="chk-shoulders">Shoulders</li>
+      <li id="chk-hands">Both hands</li>
+      <li id="chk-legs">Legs <span>(optional, for leg poses)</span></li>
+    </ul>
+    <button id="go-song" class="btn primary">Start the music →</button>
+  </div>
+</div>
+
+<div id="end" class="overlay hide">
+  <div class="card">
+    <p class="kicker" id="end-title">Final score</p>
+    <div id="end-score"></div>
+    <div id="end-rank"></div>
+    <p id="end-detail"></p>
+    <button id="again" class="btn primary">Dance again →</button>
+    <a class="back" href="../../#games">← Back to the Maker Cave</a>
+  </div>
+</div>
